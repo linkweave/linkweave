@@ -43,4 +43,24 @@ test.describe('Session expiry', () => {
     // retrying silently (the first retry is ~1s after the drop, backoff grows)
     await expect(page).toHaveURL(/\/login/, { timeout: 30_000 })
   })
+
+  test('should not report failed loads when the network returns after the session expired', async ({ page }) => {
+    // ARRANGE
+    await gotoCollectionWithLiveStream(page, collection)
+    await page.context().clearCookies()
+
+    // ACT — e.g. a laptop waking up: the browser reports the network is back,
+    // and the app refetches the collections with the expired session
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+
+    // ASSERT — the user is told why they land on login, and the loads that
+    // failed with the expired session are not reported as errors on top
+    await expect(page).toHaveURL(/\/login/)
+    await expect(page.getByText('Your session has expired. Please sign in again.')).toBeVisible()
+    // The failed loads settle just after the redirect; give their (unwanted)
+    // error toasts a chance to appear. Then take a snapshot: toHaveCount(0)
+    // would retry until the toasts time out on their own and pass regardless.
+    await page.waitForTimeout(700)
+    expect(await page.locator('[data-sonner-toast][data-type="error"]').allTextContents()).toEqual([])
+  })
 })
