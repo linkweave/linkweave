@@ -1,5 +1,8 @@
 import { expect, test, type Page } from './fixtures'
+import { createBookmarkViaUi } from './helpers/bookmarks'
 import { gotoCollection, useTestCollectionWithCleanup, type TestCollection } from './helpers/testCollection'
+import { CollectionSwitcherPageObject } from './models/CollectionSwitcherPageObject'
+import { LoginPageObject } from './models/LoginPageObject'
 
 /**
  * Opens the collection and waits for its live-update stream, the last request
@@ -62,5 +65,27 @@ test.describe('Session expiry', () => {
     // would retry until the toasts time out on their own and pass regardless.
     await page.waitForTimeout(700)
     expect(await page.locator('[data-sonner-toast][data-type="error"]').allTextContents()).toEqual([])
+  })
+
+  test('should load the collection when signing in again after a reload with an expired session', async ({ page }) => {
+    // ARRANGE — a bookmark to look for afterwards, then a reload with the
+    // session gone: the app starts on the collection URL without a session
+    await gotoCollectionWithLiveStream(page, collection)
+    await createBookmarkViaUi(page, 'Reload after expiry', 'https://example.com/reload-after-expiry')
+    const info = await page.request.get(`/api/collections/${collection.collectionId}`)
+    expect(info.ok()).toBeTruthy()
+    const { name } = (await info.json()) as { name: string }
+    await page.context().clearCookies()
+    await page.reload()
+    await expect(page).toHaveURL(/\/login/)
+
+    // ACT — the collection is the user's default, so signing in selects the
+    // same collection the reload started on
+    await new LoginPageObject(page).login(collection.user!.email, collection.user!.password)
+
+    // ASSERT — back on the collection, with its name and its bookmarks
+    await expect(page).toHaveURL(new RegExp(`/collections/${collection.collectionId}`), { timeout: 30_000 })
+    await new CollectionSwitcherPageObject(page).expectTriggerText(name)
+    await expect(page.getByTestId(/^bookmark-card-/).filter({ hasText: 'Reload after expiry' })).toBeVisible()
   })
 })
