@@ -76,16 +76,6 @@ router.beforeEach(async (to) => {
   const auth = useAuthStore()
   const collection = useCollectionStore()
 
-  // The store, not the URL, is what CollectionView renders — bookmarks, name,
-  // live-update stream all read `currentCollectionId`. In-app links to
-  // /collections/:id (manage view) and browser back/forward change only the
-  // route, so without this the previous collection's data would keep showing
-  // under the new URL. `initializeSession` cannot own this: it runs once per
-  // session, on first load only.
-  if (to.name === 'collection' && typeof to.params.id === 'string') {
-    collection.setCurrentCollectionId(to.params.id)
-  }
-
   // Post-login landing (UC-099): if a session expiry captured a return
   // target, send the user back there instead of the default landing. Both
   // login flows funnel through here — form login pushes `/` (home) and the
@@ -104,6 +94,21 @@ router.beforeEach(async (to) => {
     // user lands back here after signing in (UC-099).
     savePostLoginRedirect(to.fullPath)
     return { name: 'login' }
+  }
+
+  // The store, not the URL, is what CollectionView renders — bookmarks, name,
+  // live-update stream all read `currentCollectionId`. In-app links to
+  // /collections/:id (manage view) and browser back/forward change only the
+  // route, so without this the previous collection's data would keep showing
+  // under the new URL. `initializeSession` cannot own this: it runs once per
+  // session, on first load only.
+  //
+  // It must come after the login redirect. The collection store loads a
+  // collection when `currentCollectionId` changes. Set here without a session,
+  // that load fails; signing in then sets the same id again, which is no
+  // change, so nothing would load the collection afterwards.
+  if (to.name === 'collection' && typeof to.params.id === 'string') {
+    collection.setCurrentCollectionId(to.params.id)
   }
 
   if (auth.isAuthenticated && to.meta.public) {

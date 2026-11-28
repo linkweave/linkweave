@@ -1,4 +1,4 @@
-import { extractErrorSummary, isNetworkError } from '@/api/error-utils'
+import { extractErrorSummary, isNetworkError, isResponseError, isSessionExpiryResponse } from '@/api/error-utils'
 import { defineStore } from 'pinia'
 import { toast } from 'vue-sonner'
 
@@ -37,6 +37,11 @@ export const useNotificationStore = defineStore('notification', () => {
   }
 
   async function handleApiError(err: unknown, fallbackMessage = 'An unexpected error occurred') {
+    // The offline middleware has already handed an expired session to the auth
+    // store, which tells the user and sends them to login. An error toast on
+    // top would report the same thing again, as a failure, and still be on
+    // screen when the login page appears.
+    if (isResponseError(err) && isSessionExpiryResponse(err.response.status, err.response.url)) return
     if (isNetworkError(err)) {
       toast.error(fallbackMessage)
       return

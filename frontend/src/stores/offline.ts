@@ -56,6 +56,9 @@ export const useOfflineStore = defineStore('offline', () => {
   }
 
   async function onBackOnline() {
+    // The window listeners stay installed after a logout, so this also runs on
+    // the login page, where a refetch can only fail.
+    if (!useAuthStore().isAuthenticated) return
     const collection = useCollectionStore()
     if (collection.currentCollectionId) {
       await collection.fetchCollectionInfo(collection.currentCollectionId)

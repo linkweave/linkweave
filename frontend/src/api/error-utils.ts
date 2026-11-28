@@ -9,6 +9,23 @@ export function isResponseError(error: unknown): error is ResponseError {
   return error instanceof ResponseError
 }
 
+/**
+ * Whether a response means the caller's session has expired: a 401, or a 499,
+ * which is Quarkus' answer to an unauthenticated AJAX request (see
+ * quarkus.oidc.authentication.java-script-auto-redirect=false). Authorization
+ * failures are 403, so neither is ambiguous. Endpoints under /api/auth/ are
+ * left out: some are called while nobody is logged in (/me at boot,
+ * registration, logout), where a 401 is an answer, not an expiry.
+ */
+export function isSessionExpiryResponse(status: number, url: string): boolean {
+  if (status !== 401 && status !== 499) return false
+  try {
+    return !new URL(url, window.location.href).pathname.startsWith('/api/auth/')
+  } catch {
+    return false
+  }
+}
+
 export interface ExtractedError {
   message: string
   isAppError: boolean
