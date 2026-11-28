@@ -219,17 +219,28 @@ export function useCollectionEvents(currentCollectionId: () => string | null) {
   }
 
   /**
-   * Checks the session before retrying a dropped stream. EventSource cannot send
-   * X-Requested-With, so an expired session is answered with a redirect to the
-   * identity provider rather than the 499 the rest of the API returns. Without
-   * this check every retry fails the same way and the tab goes quiet while the
-   * user stays on a page that can no longer load (UC-098 BR-098-3).
+   * Reopens a dropped stream, but first asks the server whether the session is
+   * still valid.
+   *
+   * The stream cannot tell an expired session from a network failure. Ordinary
+   * API calls send X-Requested-With, so Quarkus answers an expired session with a
+   * 499, which sends the user to login. EventSource cannot set that header, so
+   * Quarkus answers it with a redirect to the identity provider instead, and
+   * EventSource reports only a generic error without a status. Blind retries would
+   * fail the same way until the retry budget runs out, leaving the user on a page
+   * that no longer loads, with no hint to sign in again (UC-098 BR-098-3).
+   *
+   * probeSession() makes the distinction with an ordinary request:
+   * - expired: hand over to the session-expiry flow (notice, logout, login);
+   * - valid or unreachable: reopen the stream, unless one is already open, the
+   *   collection changed, or the browser is offline.
    */
   async function reconnect(collectionId: string, owner: number) {
     const session = await probeSession()
-    // The view was closed while we probed (unmounted, collection switched, or
-    // offline). Its replacement, if any, already owns the stream, so this one
-    // stops here, including an expiry: the next request will surface it.
+    // close() ran while we waited for the probe (the view unmounted, switched
+    // collection, or went offline), and it cannot cancel a retry that is already
+    // past its timer. The stream this retry belongs to is gone, so stop here, even
+    // on an expired session: the replacement view's own requests will report it.
     if (owner !== generation) return
     if (session === 'expired') {
       useAuthStore().handleSessionExpired()
