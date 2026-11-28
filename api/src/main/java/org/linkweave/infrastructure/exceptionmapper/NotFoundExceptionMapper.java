@@ -12,8 +12,8 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * Maps {@link NotFoundException} (missing entities on single-resource
- * endpoints, unmatched routes) to a JSON 404. Without this, the rethrow in
- * {@link WebApplicationExceptionMapper} surfaces as a 500.
+ * endpoints, unmatched routes) to a JSON 404, in place of the bare response
+ * {@link WebApplicationExceptionMapper} would pass through.
  */
 @Provider
 @Slf4j

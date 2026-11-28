@@ -69,6 +69,40 @@ class ExceptionMapperITest {
             .body("id", notNullValue());
     }
 
+    // ── WebApplicationExceptionMapper ─────────────────────────────────────
+    // Framework-thrown client errors keep their own status. A 500 here would also
+    // log at ERROR and open a Sentry issue (LINKWEAVE-API-M: scanner HEAD probes).
+
+    @Test
+    void shouldReturn405_whenMethodIsNotAllowed() {
+        // /sentry-tunnel only accepts POST
+        RestAssured.given()
+            .head("/sentry-tunnel")
+            .then()
+            .statusCode(405);
+    }
+
+    @Test
+    void shouldReturn405_whenGetHitsAPostOnlyEndpoint() {
+        RestAssured.given()
+            .get("/sentry-tunnel")
+            .then()
+            .statusCode(405);
+    }
+
+    @Test
+    @TestSecurity(user = "test@example.com", roles = {"BOOKMARK_WRITE"})
+    void shouldReturn415_whenContentTypeIsNotSupported() {
+        // POST /bookmarks declares @Consumes(APPLICATION_JSON); routing rejects the
+        // request before the method runs, so nothing is created
+        RestAssured.given()
+            .contentType(ContentType.TEXT)
+            .body("https://example.com")
+            .post("/bookmarks")
+            .then()
+            .statusCode(415);
+    }
+
     // ── JsonMappingExceptionMapper ────────────────────────────────────────
     // Triggered when JSON deserialization fails due to a type mismatch
     // (e.g., passing a number where an ID<UUID> string is expected).
