@@ -57,8 +57,10 @@ test.describe('Session expiry', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('online')))
 
     // ASSERT — the user is told why they land on login, and the loads that
-    // failed with the expired session are not reported as errors on top
-    await expect(page).toHaveURL(/\/login/)
+    // failed with the expired session are not reported as errors on top. The
+    // app waits 2s before it acts on the 'online' event, then fails a load and
+    // logs out, all against a backend that is slow under parallel load.
+    await expect(page).toHaveURL(/\/login/, { timeout: 30_000 })
     await expect(page.getByText('Your session has expired. Please sign in again.')).toBeVisible()
     // The failed loads settle just after the redirect; give their (unwanted)
     // error toasts a chance to appear. Then take a snapshot: toHaveCount(0)

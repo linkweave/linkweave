@@ -2,6 +2,16 @@ import { extractErrorSummary, isNetworkError, isResponseError, isSessionExpiryRe
 import { defineStore } from 'pinia'
 import { toast } from 'vue-sonner'
 
+let sessionExpiryHandled: () => boolean = () => false
+
+/**
+ * Lets the auth store report whether its session-expired flow has run since the
+ * last sign-in, without this store importing it (the auth store already imports
+ * this one).
+ */
+export function setSessionExpiryHandledProvider(provider: () => boolean) {
+  sessionExpiryHandled = provider
+}
 
 export const useNotificationStore = defineStore('notification', () => {
   // NOSONAR(typescript:S7721)
@@ -37,11 +47,18 @@ export const useNotificationStore = defineStore('notification', () => {
   }
 
   async function handleApiError(err: unknown, fallbackMessage = 'An unexpected error occurred') {
-    // The offline middleware has already handed an expired session to the auth
-    // store, which tells the user and sends them to login. An error toast on
-    // top would report the same thing again, as a failure, and still be on
-    // screen when the login page appears.
-    if (isResponseError(err) && isSessionExpiryResponse(err.response.status, err.response.url)) return
+    // Once the session-expired flow has run, it has told the user and sent them
+    // to login, and the requests still in flight from the expired session fail
+    // with 401/499 as well. An error toast for each would report the expiry
+    // again, as a failure, and still be on screen when the login page appears.
+    // Until that flow has run, such a response is reported like any other error.
+    if (
+      sessionExpiryHandled() &&
+      isResponseError(err) &&
+      isSessionExpiryResponse(err.response.status, err.response.url)
+    ) {
+      return
+    }
     if (isNetworkError(err)) {
       toast.error(fallbackMessage)
       return

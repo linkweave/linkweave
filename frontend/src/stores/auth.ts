@@ -10,7 +10,7 @@ import { setCurrentUserEmailProvider, setSessionExpiredHandler } from '@/lib/off
 import { clearPostLoginRedirect, savePostLoginRedirect } from '@/lib/postLoginRedirect'
 import { currentFullPath, navigate } from '@/lib/routerNavigation'
 import { resetAllStores } from '@/lib/storeReset'
-import { useNotificationStore } from '@/stores/notification'
+import { setSessionExpiryHandledProvider, useNotificationStore } from '@/stores/notification'
 
 const authApi = new AuthResourceApi(config)
 
@@ -26,10 +26,13 @@ export const useAuthStore = defineStore('auth', () => {
   })
 
   let fetchPromise: Promise<boolean> | null = null
+  // Set by handleSessionExpired, cleared by the next successful sign-in. While
+  // set, handleApiError keeps the expired session's failed requests quiet.
   let sessionExpiryHandled = false
 
   setSessionExpiredHandler(handleSessionExpired)
   setCurrentUserEmailProvider(() => user.value?.email ?? null)
+  setSessionExpiryHandledProvider(() => sessionExpiryHandled)
 
   /**
    * Single pathway for session expiry (UC-098 BR-098-3) — used by both the
