@@ -2,6 +2,7 @@ package org.linkweave.infrastructure.exceptionmapper;
 
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.InternalServerErrorException;
 import jakarta.ws.rs.NotAllowedException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
@@ -43,6 +44,21 @@ class WebApplicationExceptionMapperITest {
             .as("an upstream 404 must not reach our client as our own 404; 502 would flip the frontend offline")
             .isEqualTo(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode());
         assertThat(response.getEntity())
+            .isInstanceOfSatisfying(AppFailureErrorJson.class, body -> assertThat(body.getId()).isNotNull());
+    }
+
+    @Test
+    void shouldAnswerA5xxExceptionThroughTheGenericMapperSoItIsLoggedAtError() {
+        // ARRANGE
+        var serverFailure = new InternalServerErrorException("thrown by a library");
+
+        // ACT
+        Response response = mapper.toResponse(serverFailure);
+
+        // ASSERT
+        assertThat(response.getStatus()).isEqualTo(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode());
+        assertThat(response.getEntity())
+            .as("the envelope with a failure id comes only from GenericExceptionMapper, which logs at ERROR")
             .isInstanceOfSatisfying(AppFailureErrorJson.class, body -> assertThat(body.getId()).isNotNull());
     }
 }

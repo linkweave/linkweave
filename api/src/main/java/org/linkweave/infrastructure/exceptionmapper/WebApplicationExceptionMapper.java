@@ -33,6 +33,10 @@ import org.jboss.resteasy.reactive.ResteasyReactiveClientProblem;
  * answers it like any other unexpected failure: a 500 with a failure id, logged at
  * ERROR with the stack trace. Not a 502: the frontend reads 502 as "server
  * unreachable" and switches to its offline cache.</p>
+ *
+ * <p>An exception that carries a 5xx is a server failure, not a client error, so it
+ * goes to {@link GenericExceptionMapper} as well. Passed through, it would reach the
+ * logs only at DEBUG and never reach Sentry.</p>
  */
 @Provider
 @Slf4j
@@ -51,11 +55,12 @@ public class WebApplicationExceptionMapper implements ExceptionMapper<WebApplica
         if (exception.getCause() instanceof JsonParseException jpe) {
             return new JsonParseExceptionMapper(tl).toResponse(jpe);
         }
-        if (exception instanceof ResteasyReactiveClientProblem) {
+        int status = exception.getResponse().getStatus();
+        if (exception instanceof ResteasyReactiveClientProblem || status >= 500) {
             return genericExceptionMapper.toResponse(exception);
         }
 
-        LOG.debug("Request failed with HTTP {}: {}", exception.getResponse().getStatus(), exception.getMessage());
+        LOG.debug("Request failed with HTTP {}: {}", status, exception.getMessage());
         return exception.getResponse();
     }
 }

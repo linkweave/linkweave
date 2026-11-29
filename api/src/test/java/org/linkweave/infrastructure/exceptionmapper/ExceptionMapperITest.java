@@ -77,16 +77,20 @@ class ExceptionMapperITest {
     @Test
     void shouldReturn405_whenMethodIsNotAllowed() {
         // /sentry-tunnel only accepts POST
+        // ACT
         RestAssured.given()
             .head("/sentry-tunnel")
+            // ASSERT
             .then()
             .statusCode(405);
     }
 
     @Test
     void shouldReturn405_whenGetHitsAPostOnlyEndpoint() {
+        // ACT
         RestAssured.given()
             .get("/sentry-tunnel")
+            // ASSERT
             .then()
             .statusCode(405);
     }
@@ -95,10 +99,12 @@ class ExceptionMapperITest {
     @TestSecurity(user = "test@example.com", roles = {"BOOKMARK_WRITE"})
     void shouldReturn415_whenContentTypeIsNotSupported() {
         // POST /bookmarks declares @Consumes(APPLICATION_JSON)
+        // ACT
         RestAssured.given()
             .contentType(ContentType.TEXT)
             .body("https://example.com")
             .post("/bookmarks")
+            // ASSERT
             .then()
             .statusCode(415);
     }
@@ -107,9 +113,11 @@ class ExceptionMapperITest {
     @TestSecurity(user = "test@example.com", roles = {"BOOKMARK_READ"})
     void shouldReturn406_whenAcceptIsNotProduced() {
         // GET /bookmarks/{id} declares @Produces(APPLICATION_JSON); a browser asks for HTML
+        // ACT
         RestAssured.given()
             .accept(ContentType.HTML)
             .get("/bookmarks/" + UUID.randomUUID())
+            // ASSERT
             .then()
             .statusCode(406);
     }
