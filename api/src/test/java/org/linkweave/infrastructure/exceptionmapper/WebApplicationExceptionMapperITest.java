@@ -1,18 +1,21 @@
 package org.linkweave.infrastructure.exceptionmapper;
 
+import io.quarkus.test.junit.QuarkusTest;
+import jakarta.inject.Inject;
 import jakarta.ws.rs.NotAllowedException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import org.jboss.resteasy.reactive.ClientWebApplicationException;
 import org.junit.jupiter.api.Test;
+import org.linkweave.infrastructure.errorhandling.json.AppFailureErrorJson;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class WebApplicationExceptionMapperTest {
+@QuarkusTest
+class WebApplicationExceptionMapperITest {
 
-    // The JSON branches are the only ones that use TL; these cases never reach them.
-    private final WebApplicationExceptionMapper mapper = new WebApplicationExceptionMapper(null);
+    @Inject
+    WebApplicationExceptionMapper mapper;
 
     @Test
     void shouldAnswerWithTheResponseTheExceptionCarries() {
@@ -28,11 +31,18 @@ class WebApplicationExceptionMapperTest {
     }
 
     @Test
-    void shouldRethrowAFailedRestClientCallInsteadOfPassingOnTheUpstreamStatus() {
+    void shouldAnswerAFailedRestClientCallWithOurOwn500InsteadOfTheUpstreamStatus() {
         // ARRANGE
         WebApplicationException upstream404 = new ClientWebApplicationException(404);
 
-        // ACT + ASSERT
-        assertThatThrownBy(() -> mapper.toResponse(upstream404)).isSameAs(upstream404);
+        // ACT
+        Response response = mapper.toResponse(upstream404);
+
+        // ASSERT
+        assertThat(response.getStatus())
+            .as("an upstream 404 must not reach our client as our own 404; 502 would flip the frontend offline")
+            .isEqualTo(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode());
+        assertThat(response.getEntity())
+            .isInstanceOfSatisfying(AppFailureErrorJson.class, body -> assertThat(body.getId()).isNotNull());
     }
 }

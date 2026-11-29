@@ -4,6 +4,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.Matchers.containsString;
@@ -93,14 +94,24 @@ class ExceptionMapperITest {
     @Test
     @TestSecurity(user = "test@example.com", roles = {"BOOKMARK_WRITE"})
     void shouldReturn415_whenContentTypeIsNotSupported() {
-        // POST /bookmarks declares @Consumes(APPLICATION_JSON); routing rejects the
-        // request before the method runs, so nothing is created
+        // POST /bookmarks declares @Consumes(APPLICATION_JSON)
         RestAssured.given()
             .contentType(ContentType.TEXT)
             .body("https://example.com")
             .post("/bookmarks")
             .then()
             .statusCode(415);
+    }
+
+    @Test
+    @TestSecurity(user = "test@example.com", roles = {"BOOKMARK_READ"})
+    void shouldReturn406_whenAcceptIsNotProduced() {
+        // GET /bookmarks/{id} declares @Produces(APPLICATION_JSON); a browser asks for HTML
+        RestAssured.given()
+            .accept(ContentType.HTML)
+            .get("/bookmarks/" + UUID.randomUUID())
+            .then()
+            .statusCode(406);
     }
 
     // ── JsonMappingExceptionMapper ────────────────────────────────────────

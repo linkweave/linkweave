@@ -14,22 +14,32 @@ import org.jboss.resteasy.reactive.ResteasyReactiveClientProblem;
 /**
  * Routes JSON body failures to their dedicated mappers and answers every other
  * {@link WebApplicationException} with the response it carries (405 for a wrong
- * method, 415 for a wrong content type, ...), the way JAX-RS does without a mapper.
+ * method, 406 for an unsupported Accept, 415 for a wrong content type, ...), the way
+ * JAX-RS does without a mapper.
  *
  * <p>Rethrowing instead would hand the exception to Quarkus's last-resort error
  * handler, which answers 500 and logs it at ERROR. Then every scanner probe with a
  * wrong method becomes a Sentry issue.</p>
  *
+ * <p>The responses passed through carry no body, unlike the {@code AppFailureErrorJson}
+ * envelope the {@code App*} exceptions get. Application code therefore throws the
+ * {@code App*} exceptions, not {@link WebApplicationException} subclasses.
+ * {@link jakarta.ws.rs.NotFoundException} is the exception: {@link NotFoundExceptionMapper}
+ * gives it the envelope.</p>
+ *
  * <p>A {@link ResteasyReactiveClientProblem} is not passed through: it is a failed call
  * from one of our REST clients, and its response is the upstream's answer. Passing it
- * on would show an upstream status as our own, so it is rethrown and ends as a logged
- * 500.</p>
+ * on would show an upstream status as our own, so {@link GenericExceptionMapper}
+ * answers it like any other unexpected failure: a 500 with a failure id, logged at
+ * ERROR with the stack trace. Not a 502: the frontend reads 502 as "server
+ * unreachable" and switches to its offline cache.</p>
  */
 @Provider
 @Slf4j
 @RequiredArgsConstructor
 public class WebApplicationExceptionMapper implements ExceptionMapper<WebApplicationException> {
     private final TL tl;
+    private final GenericExceptionMapper genericExceptionMapper;
 
     @Override
     public Response toResponse(
@@ -42,7 +52,7 @@ public class WebApplicationExceptionMapper implements ExceptionMapper<WebApplica
             return new JsonParseExceptionMapper(tl).toResponse(jpe);
         }
         if (exception instanceof ResteasyReactiveClientProblem) {
-            throw exception;
+            return genericExceptionMapper.toResponse(exception);
         }
 
         LOG.debug("Request failed with HTTP {}: {}", exception.getResponse().getStatus(), exception.getMessage());
