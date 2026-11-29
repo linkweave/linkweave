@@ -4,6 +4,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.Matchers.containsString;
@@ -67,6 +68,58 @@ class ExceptionMapperITest {
             .then()
             .statusCode(org.hamcrest.Matchers.either(org.hamcrest.Matchers.is(400)).or(org.hamcrest.Matchers.is(500)))
             .body("id", notNullValue());
+    }
+
+    // ── WebApplicationExceptionMapper ─────────────────────────────────────
+    // Framework-thrown client errors keep their own status. A 500 here would also
+    // log at ERROR and open a Sentry issue (LINKWEAVE-API-M: scanner HEAD probes).
+
+    @Test
+    void shouldReturn405_whenMethodIsNotAllowed() {
+        // /sentry-tunnel only accepts POST
+        // ACT
+        RestAssured.given()
+            .head("/sentry-tunnel")
+            // ASSERT
+            .then()
+            .statusCode(405);
+    }
+
+    @Test
+    void shouldReturn405_whenGetHitsAPostOnlyEndpoint() {
+        // ACT
+        RestAssured.given()
+            .get("/sentry-tunnel")
+            // ASSERT
+            .then()
+            .statusCode(405);
+    }
+
+    @Test
+    @TestSecurity(user = "test@example.com", roles = {"BOOKMARK_WRITE"})
+    void shouldReturn415_whenContentTypeIsNotSupported() {
+        // POST /bookmarks declares @Consumes(APPLICATION_JSON)
+        // ACT
+        RestAssured.given()
+            .contentType(ContentType.TEXT)
+            .body("https://example.com")
+            .post("/bookmarks")
+            // ASSERT
+            .then()
+            .statusCode(415);
+    }
+
+    @Test
+    @TestSecurity(user = "test@example.com", roles = {"BOOKMARK_READ"})
+    void shouldReturn406_whenAcceptIsNotProduced() {
+        // GET /bookmarks/{id} declares @Produces(APPLICATION_JSON); a browser asks for HTML
+        // ACT
+        RestAssured.given()
+            .accept(ContentType.HTML)
+            .get("/bookmarks/" + UUID.randomUUID())
+            // ASSERT
+            .then()
+            .statusCode(406);
     }
 
     // ── JsonMappingExceptionMapper ────────────────────────────────────────
