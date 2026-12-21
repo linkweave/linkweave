@@ -165,23 +165,16 @@ public class CollectionService {
     public void deleteCollection(@NonNull ID<Collection> collectionId, @NonNull User user) {
         LOG.info("Deleting collection with ID: {}", collectionId);
         var userAccesses = collectionAccessRepo.findByUser(user.getId());
-        boolean wasDefault = userAccesses.stream()
+        boolean isDefault = userAccesses.stream()
             .anyMatch(a -> a.getCollection().getId().equals(collectionId) && a.isDefault());
-        var remainingCollectionIds = userAccesses.stream()
-            .filter(a -> !a.getCollection().getId().equals(collectionId))
-            .sorted(java.util.Comparator.comparing(a -> a.getCollection().getTimestampErstellt()))
-            .map(a -> a.getCollection().getId())
-            .toList();
+        boolean hasOtherCollection = userAccesses.stream()
+            .anyMatch(a -> !a.getCollection().getId().equals(collectionId));
 
-        if (wasDefault && remainingCollectionIds.isEmpty()) {
+        if (isDefault && !hasOtherCollection) {
             throw new AppValidationException(AppValidationMessage.cantDeleteLastCollection());
         }
 
         deleteCollectionWithContents(collectionId);
-
-        if (wasDefault) {
-            collectionAccessRepo.setDefaultForUser(user.getId(), remainingCollectionIds.getFirst());
-        }
     }
 
     /**
@@ -192,8 +185,8 @@ public class CollectionService {
      * that removes a collection goes through here, so an entity with a foreign
      * key to {@code Collection} has to be added to this cascade only.
      *
-     * <p>Applies no business rules. It neither protects a user's last collection
-     * nor picks a new default; {@link #deleteCollection} does both.
+     * <p>Every member who had it as their default gets a new one (BR-056). It does
+     * not protect a user's last collection; {@link #deleteCollection} does.
      */
     public void deleteCollectionWithContents(@NonNull ID<Collection> collectionId) {
         bookmarkService.deleteByCollection(collectionId);
@@ -203,11 +196,27 @@ public class CollectionService {
         propertyDefinitionService.deleteByCollection(collectionId);
         savedSearchService.deleteByCollection(collectionId);
 
+        for (ID<User> userId : collectionAccessRepo.findUserIdsWithDefault(collectionId)) {
+            moveDefaultAwayFrom(collectionId, userId);
+        }
         for (CollectionAccess access : collectionAccessRepo.findByCollection(collectionId)) {
             collectionAccessRepo.remove(access.getId());
         }
 
         collectionRepo.remove(collectionId);
+    }
+
+    /**
+     * Makes the user's oldest other collection their default. A user without
+     * another collection gets a new one from
+     * {@link #getDefaultCollectionOrAutoprovision} once this access row is gone.
+     */
+    private void moveDefaultAwayFrom(@NonNull ID<Collection> collectionId, @NonNull ID<User> userId) {
+        collectionAccessRepo.findByUser(userId).stream()
+            .map(CollectionAccess::getCollection)
+            .filter(collection -> !collection.getId().equals(collectionId))
+            .min(Comparator.comparing(Collection::getTimestampErstellt))
+            .ifPresent(next -> collectionAccessRepo.setDefaultForUser(userId, next.getId()));
     }
 
     @NonNull
@@ -277,11 +286,7 @@ public class CollectionService {
         }
 
         if (accessToRevoke.isDefault()) {
-            var userAccesses = collectionAccessRepo.findByUser(targetUserId);
-            userAccesses.stream()
-                .filter(a -> !a.getCollection().getId().equals(collectionId))
-                .min(Comparator.comparing(a -> a.getCollection().getTimestampErstellt()))
-                .ifPresent(next -> collectionAccessRepo.setDefaultForUser(targetUserId, next.getCollection().getId()));
+            moveDefaultAwayFrom(collectionId, targetUserId);
         }
         collectionAccessRepo.remove(accessToRevoke.getId());
     }

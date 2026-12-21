@@ -1,6 +1,7 @@
 package org.linkweave.api.auth;
 
 import java.net.URI;
+import java.util.List;
 import java.util.UUID;
 
 import org.linkweave.api.types.emailaddress.EmailAddress;
@@ -152,5 +153,44 @@ class UserServiceITest {
         assertThat(savedSearchRepo.findById(savedSearchId)).isEmpty();
         assertThat(autoTagRuleRepo.findById(autoTagRuleId)).isEmpty();
         assertThat(collectionAccessRepo.findByUser(victimId)).isEmpty();
+    }
+
+    @Test
+    void shouldGiveMembersNewDefault_whenHardDeletingOwnerOfTheirDefaultCollection() {
+        // ARRANGE — the victim shares two collections, each the default of one member. Both
+        // are older than the members' own collections. So whichever is deleted first, its
+        // member's default moves onto the other one, which is deleted next.
+        String suffix = UUID.randomUUID().toString();
+        User victim = register("victim-" + suffix);
+        collectionService.getDefaultCollectionOrAutoprovision(victim);
+        ID<Collection> firstSharedId = collectionService.createCollection("First-" + suffix, victim).getId();
+        ID<Collection> secondSharedId = collectionService.createCollection("Second-" + suffix, victim).getId();
+
+        User firstMember = register("first-" + suffix);
+        User secondMember = register("second-" + suffix);
+        for (User member : List.of(firstMember, secondMember)) {
+            collectionService.getDefaultCollectionOrAutoprovision(member);
+            collectionService.shareWithUser(firstSharedId, member.getEmail(), CollectionRole.MEMBER, victim);
+            collectionService.shareWithUser(secondSharedId, member.getEmail(), CollectionRole.MEMBER, victim);
+        }
+        collectionService.setDefaultCollection(firstSharedId, firstMember);
+        collectionService.setDefaultCollection(secondSharedId, secondMember);
+
+        // ACT
+        userService.hardDeleteUser(victim.getId());
+
+        // ASSERT — each member is left with access to their own collection only, as the default.
+        assertThat(collectionRepo.findById(firstSharedId)).isEmpty();
+        assertThat(collectionRepo.findById(secondSharedId)).isEmpty();
+        for (User member : List.of(firstMember, secondMember)) {
+            var accesses = collectionAccessRepo.findByUser(member.getId());
+            assertThat(accesses).hasSize(1);
+            assertThat(accesses.getFirst().getRole()).isEqualTo(CollectionRole.OWNER);
+            assertThat(accesses.getFirst().isDefault()).isTrue();
+        }
+    }
+
+    private User register(String localPart) {
+        return registrationService.register(localPart + "@example.com", "test-password-123", "T", "Est");
     }
 }

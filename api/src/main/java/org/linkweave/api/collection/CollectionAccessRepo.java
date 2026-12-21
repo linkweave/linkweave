@@ -100,6 +100,22 @@ public class CollectionAccessRepo extends BaseRepo<CollectionAccess> {
             .execute();
     }
 
+    /**
+     * The users who have this collection as their default. Compares the flag in the
+     * database, so the answer stays right after {@link #setDefaultForUser} in the
+     * same session.
+     */
+    @NonNull
+    public List<ID<User>> findUserIdsWithDefault(@NonNull ID<Collection> collectionId) {
+        return db.select(QCollectionAccess.collectionAccess.user.id)
+            .from(QCollectionAccess.collectionAccess)
+            .where(QCollectionAccess.collectionAccess.collection.id.eq(collectionId.getUUID()))
+            .where(QCollectionAccess.collectionAccess.isDefault.isTrue())
+            .fetch()
+            .stream()
+            .map(uuid -> ID.of(uuid, User.class))
+            .toList();
+    }
 
     @NonNull
     public List<CollectionAccess> findByCollection(@NonNull ID<Collection> collectionId) {
