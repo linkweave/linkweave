@@ -7,7 +7,7 @@
 **Primary Actor:** User (any authenticated request that creates or changes data)
 **Secondary Actors:** API client (UC-078), Scheduler and system tasks (`@RunAs`), Developer (Quarkus 4 / Hibernate ORM 8 upgrade)
 **Goal:** Every created or changed record still says who made the change, but the system finds out who that is once per request, while it authenticates, instead of asking the database again for every row it writes. Writing a record then needs no database access to fill in its author, which is what Hibernate ORM 8 requires of entity lifecycle callbacks.
-**Status:** Draft
+**Status:** Draft — deferred on 2026-12-21, see [Why this is deferred](#why-this-is-deferred)
 
 ## Traceability
 
@@ -21,24 +21,35 @@
 
 ### What happens today
 
-Most entities extend `AbstractEntity`, whose `AbstractEntityListener` fills `userErstellt` and `userMutiert` in `@PrePersist` and `@PreUpdate`. For each row it calls `CurrentUserService.currentUserRef()`, which does two things:
+Most entities extend `AbstractEntity`, whose `AbstractEntityListener` fills `userErstellt` and `userMutiert` in `@PrePersist` and `@PreUpdate`. For each row it calls `CurrentUserService.currentUserID()`, which looks the account up by email: `UserRepo.findBenutzerIdFromBenutzername`, annotated `@Transactional(REQUIRES_NEW)`. The comment on that method records why it runs in a new transaction: run inside the caller's transaction, it produced stack overflows.
 
-1. `currentUserID()` looks the account up by email: `UserRepo.findBenutzerIdFromBenutzername`, annotated `@Transactional(REQUIRES_NEW)`. The comment on that method records why it runs in a new transaction: run inside the caller's transaction, it produced stack overflows.
-2. `UserRepo.referenceById` calls `EntityManager.getReference` on the session that is writing the row.
-
-That means one lookup query, in its own transaction, for **every row written**. A bookmark import persists one row per folder, per bookmark and per property value (`BookmarkImportService`), so importing 1,000 bookmarks runs at least 1,000 such lookups. Each one opens a second pooled connection while the request's own transaction still holds its connection: a suspended transaction keeps its connection. Outside the listener, 25 call sites resolve the id the same way (`currentUserID()`, `currentUser()`, `currentUserRef()`), each with its own query.
+That means one lookup query, in its own transaction, for **every row written**. A bookmark import persists one row per folder, per bookmark and per property value (`BookmarkImportService`), so importing 1,000 bookmarks runs about 2,000 such lookups (measured on 2026-11-30). Each one opens a second pooled connection while the request's own transaction still holds its connection: a suspended transaction keeps its connection. Outside the listener, 25 call sites resolve the id the same way (`currentUserID()`, `currentUser()`, `currentUserRef()`), each with its own query.
 
 ### What Hibernate ORM 8 changes
 
 Hibernate's 8.0 migration guide: "It has always been illegal to call the Hibernate session from an `Interceptor` or JPA entity lifecycle callback". 8.0 enforces this. Hibernate throws `IllegalStateException: Session method called from entity lifecycle callback or Interceptor method` (`AbstractSharedSessionContract.checkSessionReentrancy`), and no setting turns the check off. Quarkus 4.0.1 ships Hibernate ORM 8.0.0.CR2.
 
-In the Quarkus 4 trial on 2026-11-30, 353 tests failed on this check. Every stack trace led to `currentUserRef()` → `getReference` on the session that was flushing.
+In the Quarkus 4 trial on 2026-11-30, 353 tests failed on this check. At that time the listener called `currentUserRef()`, and every stack trace led from there to `getReference` on the session that was flushing.
 
 ### What the trial showed (2026-11-30)
 
-The 4.0 blocker on its own is a one-line fix. With the listener calling `currentUserID()` instead of `currentUserRef()`, the full suite on Quarkus 4.0.1 showed **zero** reentrancy errors. Hibernate tracks the prohibition per session (`sessionUseProhibitedDepth` is an instance field), and the `REQUIRES_NEW` lookup runs in a new transaction and therefore in a new session, so Hibernate allows it.
+The 4.0 blocker on its own is a one-line fix, and the listener now contains it. With the listener calling `currentUserID()` instead of `currentUserRef()`, the full suite on Quarkus 4.0.1 showed **zero** reentrancy errors. Hibernate tracks the prohibition per session (`sessionUseProhibitedDepth` is an instance field), and the `REQUIRES_NEW` lookup runs in a new transaction and therefore in a new session, so Hibernate allows it.
 
 That one line keeps everything else described above: a database round trip and a second connection for each written row, inside the writer's transaction. This use case removes them by resolving the id once, when the request is authenticated, and carrying it on the security identity.
+
+### Why this is deferred
+
+The remaining lookups are legal under Hibernate ORM 8, and they cost little. Measured on 2026-11-30 on Quarkus 3.40 with SQLite in WAL mode, for an import of 1,000 bookmarks (median of 20 runs each):
+
+| | One lookup per row (today) | One lookup per request |
+| --- | --- | --- |
+| Time | 148 ms | 124 ms |
+| Sessions, connections and transactions | 2,012 | 2 |
+| SQL statements | 6,048 | 4,038 |
+
+A lookup takes about 13 µs, and a normal save writes one or two rows. The second column was measured with a request-scoped cache of the id in `CurrentUserServiceImpl` (about 10 lines), not with the design below. The cache gets the same gain for much less code, so it is the first thing to try if this is picked up again.
+
+Reasons to pick it up: large imports feel slow, or the extra connections show up as contention with many concurrent writers. The benchmark did not cover concurrent writers.
 
 ## Preconditions
 

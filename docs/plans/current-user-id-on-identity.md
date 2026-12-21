@@ -5,8 +5,8 @@ Baseline: `main` at `ed16246` (Quarkus 3.40.1.2, Hibernate ORM 7.4.9).
 
 There are two changes, and they can ship separately:
 
-- **Step 1** is the one line Hibernate ORM 8 needs. It is verified in the Quarkus 4.0.1 trial and changes nothing else.
-- **Steps 2–7** move the lookup out of the write path.
+- **Step 1** is the one line Hibernate ORM 8 needs. It is verified in the Quarkus 4.0.1 trial and changes nothing else. **Status: done.**
+- **Steps 2–7** move the lookup out of the write path. **Status: deferred on 2026-12-21.** The measured gain is too small for the amount of code, and a request-scoped cache gets the same gain (see [Costs and decisions](#costs-and-decisions)).
 
 ---
 
@@ -162,7 +162,7 @@ Tests that create their user after setup still go through the fallback and stay 
 ## Costs and decisions
 
 - **One extra query on read-only cookie requests.** The augmentor runs on every authenticated request, including requests that write nothing. It is one indexed `select id from User where email = ?` (`uc_user_email`), next to the lookup by the same email that `quarkus-security-jpa` already runs for the cookie. In exchange, no lookup happens during a write transaction, so no second pooled connection is opened while the request holds its own.
-- **Rejected: a lazy request-scoped memo.** The first lookup would then happen in whichever listener writes first, inside the write transaction. That is legal under ORM 8, but it keeps the nested connection.
+- **Preferred if this is picked up again: a request-scoped cache** of the id in `CurrentUserServiceImpl`, about 10 lines. In the 2026-11-30 benchmark it cut an import of 1,000 bookmarks from 148 ms to 124 ms, and from 2,012 sessions to 2. That is the whole gain this plan is after. What Steps 2–7 add is that the one remaining lookup moves out of the write transaction, so a writing request never holds a second connection. The cache has to be bound to the principal, for the same reason as BR-113-5.
 - **Rejected: Hibernate 8 core auditing (`ChangesetListener`) or Envers.** Both record who made a change in the audit tables, not in `userErstellt`/`userMutiert`.
 
 ## Commit order
