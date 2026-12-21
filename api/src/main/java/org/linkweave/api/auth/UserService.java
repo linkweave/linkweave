@@ -68,9 +68,9 @@ public class UserService {
     public void hardDeleteUser(@NonNull ID<User> userId) {
         LOG.info("Hard-deleting user with ID: {}", userId);
 
-        // 1. Drop access rows where the user is a member of someone else's
-        // collection. Done first so step 2's per-collection access cleanup
-        // doesn't have to also worry about these.
+        // 1. Drop all of the user's access rows. Step 2 deletes by collection, so it
+        // never reaches their memberships of other people's collections. Done first so
+        // that step 2 doesn't pick new defaults for a user who is going away.
         List<CollectionAccess> memberships = collectionAccessRepo.findByUser(userId);
         for (CollectionAccess access : memberships) {
             collectionAccessRepo.remove(access.getId());
