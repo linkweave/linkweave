@@ -177,6 +177,25 @@ public class CollectionService {
             throw new AppValidationException(AppValidationMessage.cantDeleteLastCollection());
         }
 
+        deleteCollectionWithContents(collectionId);
+
+        if (wasDefault) {
+            collectionAccessRepo.setDefaultForUser(user.getId(), remainingCollectionIds.getFirst());
+        }
+    }
+
+    /**
+     * Deletes a collection together with every row that references it, including
+     * all members' access rows.
+     *
+     * <p>The single place that knows what a collection consists of: every path
+     * that removes a collection goes through here, so an entity with a foreign
+     * key to {@code Collection} has to be added to this cascade only.
+     *
+     * <p>Applies no business rules. It neither protects a user's last collection
+     * nor picks a new default; {@link #deleteCollection} does both.
+     */
+    public void deleteCollectionWithContents(@NonNull ID<Collection> collectionId) {
         bookmarkService.deleteByCollection(collectionId);
         folderService.deleteByCollection(collectionId);
         tagService.deleteByCollection(collectionId);
@@ -184,16 +203,11 @@ public class CollectionService {
         propertyDefinitionService.deleteByCollection(collectionId);
         savedSearchService.deleteByCollection(collectionId);
 
-        var allAccessesForCollection = collectionAccessRepo.findByCollection(collectionId);
-        for (var access : allAccessesForCollection) {
+        for (CollectionAccess access : collectionAccessRepo.findByCollection(collectionId)) {
             collectionAccessRepo.remove(access.getId());
         }
 
         collectionRepo.remove(collectionId);
-
-        if (wasDefault) {
-            collectionAccessRepo.setDefaultForUser(user.getId(), remainingCollectionIds.getFirst());
-        }
     }
 
     @NonNull

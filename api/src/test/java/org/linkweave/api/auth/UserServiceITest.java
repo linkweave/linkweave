@@ -9,8 +9,12 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import jakarta.inject.Inject;
 import org.linkweave.api.benutzer.UserRepo;
+import org.linkweave.api.bookmark.AutoTagRule;
+import org.linkweave.api.bookmark.AutoTagRuleRepo;
 import org.linkweave.api.bookmark.Bookmark;
 import org.linkweave.api.bookmark.BookmarkRepo;
+import org.linkweave.api.bookmark.SavedSearch;
+import org.linkweave.api.bookmark.SavedSearchRepo;
 import org.linkweave.api.bookmark.Tag;
 import org.linkweave.api.bookmark.TagRepo;
 import org.linkweave.api.bookmark.folder.Folder;
@@ -39,6 +43,8 @@ class UserServiceITest {
     @Inject BookmarkRepo bookmarkRepo;
     @Inject TagRepo tagRepo;
     @Inject FolderRepo folderRepo;
+    @Inject SavedSearchRepo savedSearchRepo;
+    @Inject AutoTagRuleRepo autoTagRuleRepo;
 
     @Test
     void shouldHardDeleteUserAndAllOwnedData() throws Exception {
@@ -100,5 +106,51 @@ class UserServiceITest {
         // The seeded "other" user is unaffected.
         assertThat(userRepo.findById(other.getId())).isPresent();
         assertThat(collectionRepo.findById(otherCollection.getId())).isPresent();
+    }
+
+    @Test
+    void shouldHardDeleteUserOwningSavedSearchAndAutoTagRule() {
+        // ARRANGE — two owned collections, the default one holding a saved search and an auto-tag rule.
+        String suffix = UUID.randomUUID().toString();
+        String victimEmail = "victim-" + suffix + "@example.com";
+        User victim = registrationService.register(victimEmail, "test-password-123", "V", "Ictim");
+        ID<User> victimId = victim.getId();
+
+        Collection defaultCollection = collectionService.getDefaultCollectionOrAutoprovision(victim);
+        ID<Collection> defaultCollectionId = defaultCollection.getId();
+        ID<Collection> secondCollectionId = collectionService.createCollection("Second-" + suffix, victim).getId();
+
+        SavedSearch savedSearch = new SavedSearch();
+        savedSearch.setCollection(defaultCollection);
+        savedSearch.setName("Search-" + suffix);
+        savedSearch.setQuery("tag:java");
+        savedSearchRepo.persistAndFlush(savedSearch);
+        ID<SavedSearch> savedSearchId = savedSearch.getId();
+
+        AutoTagRule autoTagRule = new AutoTagRule();
+        autoTagRule.setCollection(defaultCollection);
+        autoTagRule.setPattern("github.com");
+        autoTagRule.setTagNames("code");
+        autoTagRule.setEnabled(true);
+        autoTagRuleRepo.persistAndFlush(autoTagRule);
+        ID<AutoTagRule> autoTagRuleId = autoTagRule.getId();
+
+        // Sanity — the data we just seeded is visible.
+        assertThat(collectionRepo.findByOwner(victimId))
+            .extracting(Collection::getId)
+            .containsExactlyInAnyOrder(defaultCollectionId, secondCollectionId);
+        assertThat(savedSearchRepo.findById(savedSearchId)).isPresent();
+        assertThat(autoTagRuleRepo.findById(autoTagRuleId)).isPresent();
+
+        // ACT
+        userService.hardDeleteUser(victimId);
+
+        // ASSERT
+        assertThat(userRepo.findById(victimId)).isEmpty();
+        assertThat(collectionRepo.findById(defaultCollectionId)).isEmpty();
+        assertThat(collectionRepo.findById(secondCollectionId)).isEmpty();
+        assertThat(savedSearchRepo.findById(savedSearchId)).isEmpty();
+        assertThat(autoTagRuleRepo.findById(autoTagRuleId)).isEmpty();
+        assertThat(collectionAccessRepo.findByUser(victimId)).isEmpty();
     }
 }
