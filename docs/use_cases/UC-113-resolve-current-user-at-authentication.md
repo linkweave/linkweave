@@ -136,7 +136,7 @@ Reasons to pick it up: large imports feel slow, or the extra connections show up
 
 ### BR-113-1: Lifecycle Callbacks Do Not Touch the Database
 
-Entity lifecycle callbacks (`AbstractEntityListener` and any listener added later) use only in-memory state: the clock and the security identity. They never query, load or reference an entity, and never call a service method that does. Hibernate ORM 8 enforces part of this at runtime, and only for the flushing session. An ArchUnit rule enforces all of it at build time, so it already fails on Quarkus 3.40.
+Entity lifecycle callbacks (`AbstractEntityListener` and any listener added later) use only in-memory state: the clock and the security identity. They never query, load or reference an entity, and never call a service method that does. Hibernate ORM 8 enforces part of this at runtime, and only for the flushing session. The ArchUnit test `EntityListenerTest` enforces direct use at build time, so a violation already fails on Quarkus 3.40: no repository, `Db` or `EntityManager` in a class that declares a callback, and no `CurrentUserService` method other than `currentUserID()`. While this use case is deferred, `currentUserID()` still runs its lookup, in a transaction of its own.
 
 ### BR-113-2: Resolve Once per Authentication
 

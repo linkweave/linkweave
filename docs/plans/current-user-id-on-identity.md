@@ -30,6 +30,8 @@ What the 2026-11-30 trial measured on Quarkus 4.0.1 / ORM 8.0.0.CR2:
 
 Hibernate tracks the prohibition per session, and today's lookup (`UserRepo.findBenutzerIdFromBenutzername`, `REQUIRES_NEW`) runs in a session of its own.
 
+`EntityListenerTest` (ArchUnit, `api/shared/archunit`) guards this line. A class that declares a JPA lifecycle callback must not depend on a repository, `org.linkweave.infrastructure.db..` or `EntityManager`, and `currentUserID()` is the only `CurrentUserService` method it may use. `currentUserName()` is excluded too: for the system administrator it loads the account through `UserRepo.getSystemAdmin()`, which joins the caller's transaction. The rule fails against the "before" line.
+
 ## Step 2: the attribute
 
 New `org.linkweave.api.shared.user.CurrentUserIdAttribute`:
@@ -151,7 +153,6 @@ Tests that create their user after setup still go through the fallback and stay 
 | `CurrentUserServiceImplTest` (unit) | Matching attribute: no repo call. Principal mismatch: fallback (BR-113-5). `SYSTEM_ADMIN`: fixed id. No attribute: fallback (BR-113-4). |
 | import commit (extend `ImportReviewResourceITest`) | Committing N bookmarks runs `FALLBACK_LOOKUPS` +0. Today the same commit runs one lookup per row. |
 | contention | A `SQLITE_BUSY` during the augmentor's lookup is retried, and an exhausted retry answers 503. Follow `SqliteBusyContentionInjectionITest`. |
-| `EntityListenerTest` (ArchUnit, `api/shared/archunit`) | BR-113-1: classes that declare a JPA lifecycle callback do not depend on a repository, `Db`, `SmartEntityManager` or `EntityManager`, and do not call `CurrentUserService#currentUser`, `#currentUserRef` or `#findCurrentUser`. Check that the rule fails against Step 1's "before" line. |
 
 ## Verification
 
