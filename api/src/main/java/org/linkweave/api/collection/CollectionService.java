@@ -2,6 +2,7 @@ package org.linkweave.api.collection;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,25 +42,38 @@ public class CollectionService {
     private final UserRepo userRepo;
     private final CurrentUserService currentUserService;
 
+    /**
+     * The user's default collection. A user who has access to collections but no
+     * default gets the oldest of them as their default. Only a user without access
+     * to any collection gets a new one (UC-001).
+     */
     public Collection getDefaultCollectionOrAutoprovision(@NonNull User user) {
+        return collectionRepo.findDefaultByUser(user.getId())
+            .or(() -> promoteOldestCollection(user.getId(), null))
+            .orElseGet(() -> provisionDefaultCollection(user));
+    }
 
-        var optCollection = collectionRepo.findDefaultByUser(user.getId());
-        if (optCollection.isPresent()) {
-            return optCollection.get();
-        }
+    /**
+     * Makes the oldest collection the user has access to, other than the excluded
+     * one, their default. Empty if there is none.
+     */
+    private Optional<Collection> promoteOldestCollection(
+        @NonNull ID<User> userId,
+        @Nullable ID<Collection> excludedId
+    ) {
+        Optional<Collection> oldest = collectionAccessRepo.findByUser(userId).stream()
+            .map(CollectionAccess::getCollection)
+            .filter(collection -> !collection.getId().equals(excludedId))
+            .min(Comparator.comparing(Collection::getTimestampErstellt)
+                .thenComparing(collection -> collection.getId().getUUID()));
+        oldest.ifPresent(collection -> collectionAccessRepo.setDefaultForUser(userId, collection.getId()));
+        return oldest;
+    }
 
+    private Collection provisionDefaultCollection(@NonNull User user) {
         Collection collection = new Collection(DEFAULT_COLLECTION_NAME, user);
         collectionRepo.persistAndFlush(collection);
-
-        if (!collectionAccessRepo.existsByUser(user.getId())) {
-            CollectionAccess access = new CollectionAccess(
-                collection,
-                user,
-                CollectionRole.OWNER,
-                true
-            );
-            collectionAccessRepo.persistAndFlush(access);
-        }
+        collectionAccessRepo.persistAndFlush(new CollectionAccess(collection, user, CollectionRole.OWNER, true));
         return collection;
     }
 
@@ -212,11 +226,7 @@ public class CollectionService {
      * {@link #getDefaultCollectionOrAutoprovision} once this access row is gone.
      */
     private void moveDefaultAwayFrom(@NonNull ID<Collection> collectionId, @NonNull ID<User> userId) {
-        collectionAccessRepo.findByUser(userId).stream()
-            .map(CollectionAccess::getCollection)
-            .filter(collection -> !collection.getId().equals(collectionId))
-            .min(Comparator.comparing(Collection::getTimestampErstellt))
-            .ifPresent(next -> collectionAccessRepo.setDefaultForUser(userId, next.getId()));
+        promoteOldestCollection(userId, collectionId);
     }
 
     @NonNull
