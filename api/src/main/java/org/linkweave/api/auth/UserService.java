@@ -10,10 +10,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.linkweave.api.benutzer.UserRepo;
-import org.linkweave.api.bookmark.BookmarkService;
-import org.linkweave.api.bookmark.TagService;
-import org.linkweave.api.bookmark.folder.FolderService;
-import org.linkweave.api.bookmark.property.PropertyDefinitionService;
 import org.linkweave.api.collection.Collection;
 import org.linkweave.api.collection.CollectionAccess;
 import org.linkweave.api.collection.CollectionAccessRepo;
@@ -34,10 +30,6 @@ public class UserService {
     private final UserRepo userRepo;
     private final CollectionRepo collectionRepo;
     private final CollectionAccessRepo collectionAccessRepo;
-    private final BookmarkService bookmarkService;
-    private final FolderService folderService;
-    private final TagService tagService;
-    private final PropertyDefinitionService propertyDefinitionService;
     private final CollectionService collectionService;
     private final CurrentUserService currentUserService;
     private final UserSettingsService userSettingsService;
@@ -62,11 +54,11 @@ public class UserService {
     }
 
     /**
-     * Hard-deletes the given user and everything they own — collections,
-     * bookmarks, tags, folders, auto-tag rules, and all CollectionAccess rows
-     * (both grants on the user's own collections and the user's memberships of
-     * other people's collections). UserPermission rows cascade automatically
-     * via {@code User.berechtigungen}.
+     * Hard-deletes the given user and everything they own — collections with
+     * all their contents, and all CollectionAccess rows (both grants on the
+     * user's own collections and the user's memberships of other people's
+     * collections). UserPermission rows cascade automatically via
+     * {@code User.berechtigungen}.
      *
      * Bypasses the "can't delete last collection" guard used by the regular
      * collection-delete path — when the user is going away there is no last
@@ -76,30 +68,19 @@ public class UserService {
     public void hardDeleteUser(@NonNull ID<User> userId) {
         LOG.info("Hard-deleting user with ID: {}", userId);
 
-        // 1. Drop access rows where the user is a member of someone else's
-        // collection. Done first so step 2's per-collection access cleanup
-        // doesn't have to also worry about these.
+        // 1. Drop all of the user's access rows. Step 2 deletes by collection, so it
+        // never reaches their memberships of other people's collections. Done first so
+        // that step 2 doesn't pick new defaults for a user who is going away.
         List<CollectionAccess> memberships = collectionAccessRepo.findByUser(userId);
         for (CollectionAccess access : memberships) {
             collectionAccessRepo.remove(access.getId());
         }
 
-        // 2. Cascade-delete every collection the user owns. Inlined from
-        // CollectionService.deleteCollection() to skip the last-collection
-        // guard which doesn't apply when the owner itself is being deleted.
-        List<Collection> ownedCollections = collectionRepo.findByOwner(userId);
-        for (Collection collection : ownedCollections) {
-            ID<Collection> collectionId = collection.getId();
-            bookmarkService.deleteByCollection(collectionId);
-            folderService.deleteByCollection(collectionId);
-            tagService.deleteByCollection(collectionId);
-            propertyDefinitionService.deleteByCollection(collectionId);
-
-            for (CollectionAccess access : collectionAccessRepo.findByCollection(collectionId)) {
-                collectionAccessRepo.remove(access.getId());
-            }
-
-            collectionRepo.remove(collectionId);
+        // 2. Delete every collection the user owns. Deliberately not
+        // deleteCollection(), whose last-collection guard doesn't apply when the
+        // owner itself is being deleted.
+        for (Collection collection : collectionRepo.findByOwner(userId)) {
+            collectionService.deleteCollectionWithContents(collection.getId());
         }
 
         // Remove settings (may not exist for legacy users — bulk delete is a no-op if absent).

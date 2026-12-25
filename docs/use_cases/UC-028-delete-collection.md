@@ -99,7 +99,7 @@ Deleting a collection must cascade and remove all associated bookmarks, folders,
 
 ### BR-056: Default Reassignment
 
-When the default collection is deleted, the user's oldest remaining collection becomes the new default. If no collections remain, a new default collection is auto-provisioned.
+When the default collection is deleted, the user's oldest remaining collection becomes the new default. If no collections remain, a new default collection is auto-provisioned. This applies to every member who had the collection as their default, not only to its owner, and also when the collection is deleted together with the owner's account.
 
 ### BR-057: Confirmation by Name
 
