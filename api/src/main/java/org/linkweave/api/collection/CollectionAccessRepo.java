@@ -61,12 +61,6 @@ public class CollectionAccessRepo extends BaseRepo<CollectionAccess> {
             .fetchOne().orElseThrow(() -> new AppFailureException(AppFailureMessage.entityNotFoundMsg( CollectionAccess.class, "no default collection for user")));
     }
 
-    public boolean existsByUser(@NonNull ID<User> userId) {
-        return db.selectFrom(QCollectionAccess.collectionAccess)
-            .where(QCollectionAccess.collectionAccess.user.id.eq(userId.getUUID()))
-            .fetchFirst() != null;
-    }
-
     public boolean hasAccess(@NonNull ID<User> userId, @NonNull ID<Collection> collectionId) {
         return db.selectFrom(QCollectionAccess.collectionAccess)
             .where(QCollectionAccess.collectionAccess.user.id.eq(userId.getUUID()))

@@ -102,4 +102,41 @@ class AutoProvisionITest {
         Assertions.assertThat(accessList).hasSize(1);
         Assertions.assertThat(accessList.getFirst().getCollection().getId()).isEqualTo(created.getId());
     }
+
+    @Test
+    @TestSecurity(
+        user = "test@example.com",
+        roles = { "BOOKMARK_WRITE" }
+    )
+    void shouldPromoteOldestMembership_whenUserHasNoDefault() {
+        // ARRANGE — a user who was only ever given access to other people's collections.
+        User owner = persistUser();
+        User member = persistUser();
+        var olderId = collectionService.createCollection("Older", owner).getId();
+        var newerId = collectionService.createCollection("Newer", owner).getId();
+        collectionService.shareWithUser(newerId, member.getEmail(), CollectionRole.MEMBER, owner);
+        collectionService.shareWithUser(olderId, member.getEmail(), CollectionRole.MEMBER, owner);
+
+        // ACT
+        var first = collectionService.getDefaultCollectionOrAutoprovision(member);
+        var second = collectionService.getDefaultCollectionOrAutoprovision(member);
+
+        // ASSERT
+        Assertions.assertThat(first.getId()).isEqualTo(olderId);
+        Assertions.assertThat(second.getId()).isEqualTo(olderId);
+        Assertions.assertThat(collectionRepo.findByOwner(member.getId())).isEmpty();
+        Assertions.assertThat(collectionAccessRepo.findByUser(member.getId()))
+            .hasSize(2)
+            .filteredOn(CollectionAccess::isDefault)
+            .extracting(access -> access.getCollection().getId())
+            .containsExactly(olderId);
+    }
+
+    private User persistUser() {
+        UUID uuid = UUID.randomUUID();
+        return fixtureService.persistUser(userBuilder -> userBuilder
+            .withEmail(uuid + "@example.com")
+            .withVorname(uuid + "_vorname")
+            .withNachname(uuid + "_nachname"));
+    }
 }

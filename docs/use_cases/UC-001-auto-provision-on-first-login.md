@@ -59,4 +59,4 @@ The auto-provisioned collection must be named "My Bookmarks".
 
 ### BR-002: Single Auto-Provision
 
-Auto-provisioning runs only once per user; subsequent logins do not create additional collections.
+Auto-provisioning runs only for a user without access to any collection; subsequent logins do not create additional collections. A user who has access to collections but no default gets the oldest of them as their default.
