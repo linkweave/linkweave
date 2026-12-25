@@ -1,5 +1,6 @@
 package org.linkweave.api.testutil.builder;
 
+import java.time.OffsetDateTime;
 import java.util.function.Consumer;
 
 import org.linkweave.api.collection.Collection;
@@ -49,6 +50,12 @@ public class CollectionBuilder {
     @NonNull
     public CollectionBuilder withBrowserFetchAllowlist(String browserFetchAllowlist) {
         collection.setBrowserFetchAllowlist(browserFetchAllowlist);
+        return this;
+    }
+
+    @NonNull
+    public CollectionBuilder withTimestampErstellt(OffsetDateTime at) {
+        collection.setTimestampErstellt(at);
         return this;
     }
 

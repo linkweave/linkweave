@@ -49,14 +49,23 @@ public class CollectionService {
      */
     public Collection getDefaultCollectionOrAutoprovision(@NonNull User user) {
         return collectionRepo.findDefaultByUser(user.getId())
-            .or(() -> promoteOldestCollection(user.getId()))
+            .or(() -> promoteOldestCollection(user.getId(), null))
             .orElseGet(() -> provisionDefaultCollection(user));
     }
 
-    private Optional<Collection> promoteOldestCollection(@NonNull ID<User> userId) {
+    /**
+     * Makes the oldest collection the user has access to, other than the excluded
+     * one, their default. Empty if there is none.
+     */
+    private Optional<Collection> promoteOldestCollection(
+        @NonNull ID<User> userId,
+        @Nullable ID<Collection> excludedId
+    ) {
         Optional<Collection> oldest = collectionAccessRepo.findByUser(userId).stream()
             .map(CollectionAccess::getCollection)
-            .min(Comparator.comparing(Collection::getTimestampErstellt));
+            .filter(collection -> !collection.getId().equals(excludedId))
+            .min(Comparator.comparing(Collection::getTimestampErstellt)
+                .thenComparing(collection -> collection.getId().getUUID()));
         oldest.ifPresent(collection -> collectionAccessRepo.setDefaultForUser(userId, collection.getId()));
         return oldest;
     }
@@ -217,11 +226,7 @@ public class CollectionService {
      * {@link #getDefaultCollectionOrAutoprovision} once this access row is gone.
      */
     private void moveDefaultAwayFrom(@NonNull ID<Collection> collectionId, @NonNull ID<User> userId) {
-        collectionAccessRepo.findByUser(userId).stream()
-            .map(CollectionAccess::getCollection)
-            .filter(collection -> !collection.getId().equals(collectionId))
-            .min(Comparator.comparing(Collection::getTimestampErstellt))
-            .ifPresent(next -> collectionAccessRepo.setDefaultForUser(userId, next.getId()));
+        promoteOldestCollection(userId, collectionId);
     }
 
     @NonNull

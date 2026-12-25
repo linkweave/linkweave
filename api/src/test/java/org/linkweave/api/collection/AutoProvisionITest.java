@@ -1,5 +1,6 @@
 package org.linkweave.api.collection;
 
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 import io.quarkus.test.junit.QuarkusTest;
@@ -9,6 +10,7 @@ import org.assertj.core.api.Assertions;
 import org.linkweave.api.shared.user.CurrentUserService;
 import org.linkweave.api.shared.user.User;
 import org.linkweave.api.testutil.fixture.FixtureService;
+import org.linkweave.api.types.id.ID;
 import org.linkweave.infrastructure.db.DatabaseService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -112,8 +114,9 @@ class AutoProvisionITest {
         // ARRANGE — a user who was only ever given access to other people's collections.
         User owner = persistUser();
         User member = persistUser();
-        var olderId = collectionService.createCollection("Older", owner).getId();
-        var newerId = collectionService.createCollection("Newer", owner).getId();
+        OffsetDateTime now = OffsetDateTime.now();
+        var newerId = persistCollection("Newer", owner, now.minusDays(1));
+        var olderId = persistCollection("Older", owner, now.minusDays(2));
         collectionService.shareWithUser(newerId, member.getEmail(), CollectionRole.MEMBER, owner);
         collectionService.shareWithUser(olderId, member.getEmail(), CollectionRole.MEMBER, owner);
 
@@ -128,8 +131,18 @@ class AutoProvisionITest {
         Assertions.assertThat(collectionAccessRepo.findByUser(member.getId()))
             .hasSize(2)
             .filteredOn(CollectionAccess::isDefault)
-            .extracting(access -> access.getCollection().getId())
-            .containsExactly(olderId);
+            .singleElement()
+            .satisfies(access -> {
+                Assertions.assertThat(access.getCollection().getId()).isEqualTo(olderId);
+                Assertions.assertThat(access.getRole()).isEqualTo(CollectionRole.MEMBER);
+            });
+    }
+
+    private ID<Collection> persistCollection(String name, User owner, OffsetDateTime createdAt) {
+        return fixtureService.persistCollection(collectionBuilder -> collectionBuilder
+            .withName(name)
+            .withOwner(owner)
+            .withTimestampErstellt(createdAt)).getId();
     }
 
     private User persistUser() {
