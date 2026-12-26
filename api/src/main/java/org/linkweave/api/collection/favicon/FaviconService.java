@@ -8,10 +8,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.linkweave.api.bookmark.Bookmark;
 import org.linkweave.api.bookmark.BookmarkRepo;
-import org.linkweave.infrastructure.stereotypes.Service;
+import org.linkweave.infrastructure.stereotypes.NoTransactionService;
 import org.jspecify.annotations.NonNull;
 
-@Service
+@NoTransactionService
 @RequiredArgsConstructor
 @Slf4j
 public class FaviconService {

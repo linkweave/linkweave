@@ -18,11 +18,11 @@ import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.linkweave.api.shared.config.ConfigService;
-import org.linkweave.infrastructure.stereotypes.Service;
+import org.linkweave.infrastructure.stereotypes.NoTransactionService;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-@Service
+@NoTransactionService
 @Slf4j
 @RequiredArgsConstructor
 public class FaviconFetcherService {

@@ -5,6 +5,8 @@ import java.time.temporal.ChronoUnit;
 import org.linkweave.api.types.id.ID;
 import io.quarkus.security.Authenticated;
 import io.smallrye.faulttolerance.api.RateLimit;
+import jakarta.transaction.Transactional;
+import jakarta.transaction.Transactional.TxType;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -25,9 +27,8 @@ import org.linkweave.infrastructure.stereotypes.JaxResource;
 @Authenticated
 @Path("/collections/{collectionId}/bookmarks/{bookmarkId}/screenshot")
 @NotRetryableOnSqliteBusy(because = "refreshScreenshot() drives ScreenshotService.captureNow(), "
-    + "which performs a blocking call to the screenshot sidecar (and, per issue #67, holds its "
-    + "transaction open across it). Re-running the resource would re-issue that capture; the "
-    + "rollback only undoes the database half.")
+    + "which performs a blocking call to the screenshot sidecar. Re-running the resource would "
+    + "re-issue that capture.")
 public class ScreenshotResource {
 
     private final ScreenshotService screenshotService;
@@ -54,9 +55,16 @@ public class ScreenshotResource {
             .orElseGet(() -> Response.noContent().build());
     }
 
+    /**
+     * Runs outside a transaction, so that each database read below returns its
+     * connection to the pool before the sidecar is called. With the
+     * {@code @Transactional} that {@code @JaxResource} contributes, the access check
+     * would hold one for the whole capture. See {@code ExternalFetchStallITest}.
+     */
     @POST
     @Path("/refresh")
     @Authenticated
+    @Transactional(TxType.NOT_SUPPORTED)
     public Response refreshScreenshot(
         @PathParam("collectionId") ID<Collection> collectionId,
         @PathParam("bookmarkId") ID<Bookmark> bookmarkId

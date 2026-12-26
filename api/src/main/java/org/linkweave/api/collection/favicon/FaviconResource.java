@@ -4,6 +4,8 @@ import java.time.temporal.ChronoUnit;
 
 import org.linkweave.api.types.id.ID;
 import io.quarkus.security.Authenticated;
+import jakarta.transaction.Transactional;
+import jakarta.transaction.Transactional.TxType;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -25,17 +27,24 @@ import org.linkweave.infrastructure.stereotypes.JaxResource;
 @Authenticated
 @Path("/collections/{collectionId}/bookmarks/{bookmarkId}/favicon")
 @NotRetryableOnSqliteBusy(because = "GET getFavicon() fetches the icon from a third-party host on "
-    + "a cache miss (FaviconService -> FaviconFetcherService.fetchFor) and writes the resulting "
-    + "cache entry, positive or negative, in the same transaction. Re-running it would repeat the "
-    + "outbound request, which a rollback cannot undo.")
+    + "a cache miss (FaviconService -> FaviconFetcherService.fetchFor). Re-running it would repeat "
+    + "the outbound request.")
 public class FaviconResource {
 
     private final FaviconService faviconService;
     private final BookmarkService bookmarkService;
     private final AuthorizationService authorizationService;
 
+    /**
+     * Runs outside a transaction, so that each database read below returns its
+     * connection to the pool before the icon is fetched. With the
+     * {@code @Transactional} that {@code @JaxResource} contributes, the access check
+     * would hold one until the third-party host answers. See
+     * {@code ExternalFetchStallITest}.
+     */
     @GET
     @Authenticated
+    @Transactional(TxType.NOT_SUPPORTED)
     public Response getFavicon(
         @PathParam("collectionId") ID<Collection> collectionId,
         @PathParam("bookmarkId") ID<Bookmark> bookmarkId
