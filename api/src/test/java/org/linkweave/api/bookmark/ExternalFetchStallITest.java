@@ -44,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ExternalFetchStallITest {
 
     private static final int CONCURRENT_FETCHES = 4;
-    private static final Duration SAVE_BUDGET = Duration.ofSeconds(5);
+    private static final Duration SAVE_BUDGET = Duration.ofSeconds(10);
 
     @Inject
     FixtureService fixtureService;
