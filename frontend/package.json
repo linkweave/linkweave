@@ -47,13 +47,13 @@
     "vee-validate": "^4.15.1",
     "vue": "^3.5.44",
     "vue-color": "^3.3.3",
-    "vue-i18n": "^11.4.14",
+    "vue-i18n": "^11.5.2",
     "vue-router": "^5.4.0",
     "vue-sonner": "^2.0.9",
     "zod": "^3.25.76"
   },
   "devDependencies": {
-    "@openapitools/openapi-generator-cli": "^2.41.0",
+    "@openapitools/openapi-generator-cli": "^2.44.1",
     "@playwright/test": "^1.64.1",
     "@sentry/vite-plugin": "^11.8.0",
     "@tailwindcss/vite": "^4.3.3",
@@ -69,8 +69,8 @@
     "eslint-plugin-oxlint": "~1.88.0",
     "eslint-plugin-vue": "~10.11.1",
     "fake-indexeddb": "^6.2.6",
-    "fallow": "3.33.1",
-    "happy-dom": "^21.0.3",
+    "fallow": "3.59.1",
+    "happy-dom": "^21.0.4",
     "jiti": "^2.7.0",
     "npm-run-all2": "^9.0.3",
     "nyc": "^18.0.0",
@@ -80,13 +80,13 @@
     "stylelint-config-standard": "40.0.0",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
-    "vite": "^8.3.4",
+    "vite": "^8.4.4",
     "vite-plugin-istanbul": "^9.0.1",
     "vite-plugin-pwa": "^2.0.0",
     "vite-plugin-vue-devtools": "^8.2.1",
     "vitest": "^5.0.5",
     "vue-tsc": "^3.3.13",
-    "web-ext": "^10.8.0"
+    "web-ext": "^10.10.0"
   },
   "packageManager": "pnpm@11.1.2",
   "engines": {
