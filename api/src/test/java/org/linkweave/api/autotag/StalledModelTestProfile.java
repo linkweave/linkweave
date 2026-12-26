@@ -13,6 +13,9 @@ import io.quarkus.test.junit.QuarkusTestProfile;
  * every bookmark being typed; here it has 2 and the test sends four. The ratio,
  * and the defect, are the same: if a stalled model can hold a pooled connection,
  * enough concurrent suggestions will starve every other request of one.
+ *
+ * <p>{@code ExternalFetchStallITest} uses the same pool for stalled favicon and
+ * screenshot fetches.
  */
 public class StalledModelTestProfile implements QuarkusTestProfile {
 
