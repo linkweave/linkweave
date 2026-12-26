@@ -31,7 +31,7 @@ public class AbstractEntityListener {
     @SuppressWarnings("ResultOfMethodCallIgnored")
     protected void prePersist(@NonNull AbstractEntity<?> entity) {
         var now = clock.offsetDateTime().now();
-        var currentUserId = currentUserService.currentUserRef().getId().getId();
+        var currentUserId = currentUserService.currentUserID().getId();
 
         // `timestampErstellt` is fill-if-empty so callers like the bookmark
         // import can preserve the date carried in the source file.
@@ -49,7 +49,7 @@ public class AbstractEntityListener {
         var now = clock.offsetDateTime().now();
 
         entity.setTimestampMutiert(now);
-        entity.setUserMutiert(currentUserService.currentUserRef().getId().getId());
+        entity.setUserMutiert(currentUserService.currentUserID().getId());
 
     }
 

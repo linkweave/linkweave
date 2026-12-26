@@ -155,6 +155,7 @@ rectangle "LinkWeave Bookmark Manager" {
         usecase "UC-095\nExplore SQLite WAL\n& Turso Multi-Writer" as UC095
         usecase "UC-109\nSurvive SQLite\nLock Contention" as UC109
         usecase "UC-111\nGate Builds on\nCRAP Metrics" as UC111
+        usecase "UC-113\nResolve Current User\nat Authentication" as UC113
     }
 
     rectangle "Offline Mode" {
@@ -300,6 +301,17 @@ developer --> UC056
 developer --> UC092
 developer --> UC095
 developer --> UC111
+developer --> UC113
+user --> UC113
+UC113 ..> UC109 : <<include>>
+
+note right of UC113
+  Who wrote a row comes from the
+  identity, resolved when the
+  request is authenticated.
+  Lifecycle callbacks never query
+  (Hibernate ORM 8 rule).
+end note
 
 ' Offline Mode
 user --> UC047
